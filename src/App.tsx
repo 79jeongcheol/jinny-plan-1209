@@ -39,9 +39,7 @@ import { RewardsView } from './components/RewardsView';
 import { ReportsView } from './components/ReportsView';
 import { TodayTodosView } from './components/TodayTodosView';
 import { MascotImage } from './components/MascotImage';
-import { PWAInstallBanner } from './components/PWAInstallBanner';
 import { OfflineIndicator } from './components/OfflineIndicator';
-import { FamilySyncPanel } from './components/FamilySyncPanel';
 import {
   BarChart3,
   Bell,
@@ -392,18 +390,6 @@ export default function App() {
 
       {/* Main Content Container */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 sm:py-7">
-        {/* In-App PWA Install Prompt Banner (auto-hides when installed) */}
-        <PWAInstallBanner />
-
-        {/* Login-free Family Cloud Sync Status & Parent Code Management */}
-        <FamilySyncPanel
-          familyCode={store.familyCode}
-          cloudSyncStatus={store.cloudSyncStatus}
-          isParentMode={isParentMode}
-          onUpdateFamilyCode={store.updateFamilyCode}
-          onRetrySync={store.retryCloudSync}
-        />
-
         {/* Parent Mode Active Info Strip */}
         {isParentMode && (
           <div className="mb-5 rounded-2xl bg-[#1C1917] text-white px-5 py-3 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
