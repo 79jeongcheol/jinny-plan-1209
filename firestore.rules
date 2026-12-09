@@ -1,0 +1,450 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1 / Safety Net: Default deny all unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Hardened Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidFamilyId(id) {
+      return id is string && id.size() >= 6 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidDateKey(val) {
+      return val is string && val.size() == 10 && val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidOptionalDateKey(val) {
+      return val is string && val.size() <= 10 && val.matches('^(|[0-9]{4}-[0-9]{2}-[0-9]{2})$');
+    }
+
+    function isValidColor(val) {
+      return val is string && val.size() <= 16 && val in ['coral', 'sunshine', 'sky', 'mint', 'lavender', 'peach', 'rose', 'cobalt'];
+    }
+
+    function isValidSticker(val) {
+      return val is string && val.size() <= 16 && val in ['star', 'crown', 'carrot', 'rainbow', 'heart', 'rocket', 'clover', 'music'];
+    }
+
+    function isValidRepeat(val) {
+      return val is string && val.size() <= 16 && val in ['once', 'daily', 'weekday', 'weekend'];
+    }
+
+    function isValidTodoStatus(val) {
+      return val is string && val.size() <= 16 && val in ['pending', 'running', 'completed'];
+    }
+
+    // Master Gate: Verify parent family document exists and matches path familyId
+    function hasParentFamily(familyId) {
+      return exists(/databases/$(database)/documents/families/$(familyId))
+        && get(/databases/$(database)/documents/families/$(familyId)).data.familyId == familyId;
+    }
+
+    // --- Validation Blueprints (Anti-Update-Gap) ---
+    function isValidFamilyProfile(data, familyId) {
+      return data.keys().hasAll([
+          'familyId', 'childName', 'stickersPerLevel', 'todoVoiceCount',
+          'parentPin', 'alarmEnabled', 'melodyEnabled', 'voiceEnabled',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'familyId', 'childName', 'stickersPerLevel', 'todoVoiceCount',
+          'parentPin', 'alarmEnabled', 'melodyEnabled', 'voiceEnabled',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidFamilyId(data.familyId)
+        && data.familyId == familyId
+        && data.childName is string && data.childName.size() >= 1 && data.childName.size() <= 30
+        && data.stickersPerLevel is int && data.stickersPerLevel >= 3 && data.stickersPerLevel <= 30
+        && data.todoVoiceCount is int && data.todoVoiceCount >= 0 && data.todoVoiceCount <= 100000
+        && data.parentPin is string && data.parentPin.size() == 4 && data.parentPin.matches('^[0-9]{4}$')
+        && data.alarmEnabled is bool
+        && data.melodyEnabled is bool
+        && data.voiceEnabled is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidScheduleBlock(data, familyId) {
+      return data.keys().hasAll([
+          'familyId', 'title', 'startMinutes', 'endMinutes', 'crossesMidnight',
+          'color', 'sticker', 'repeat', 'date', 'memo', 'alarmEnabled',
+          'excludedDates', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'familyId', 'title', 'startMinutes', 'endMinutes', 'crossesMidnight',
+          'color', 'sticker', 'repeat', 'date', 'memo', 'alarmEnabled',
+          'excludedDates', 'createdAt', 'updatedAt'
+        ])
+        && isValidFamilyId(data.familyId)
+        && data.familyId == familyId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 60
+        && data.startMinutes is int && data.startMinutes >= 0 && data.startMinutes <= 1439
+        && data.endMinutes is int && data.endMinutes >= 0 && data.endMinutes <= 1440
+        && data.crossesMidnight is bool
+        && isValidColor(data.color)
+        && isValidSticker(data.sticker)
+        && isValidRepeat(data.repeat)
+        && isValidOptionalDateKey(data.date)
+        && data.memo is string && data.memo.size() <= 120
+        && data.alarmEnabled is bool
+        && data.excludedDates is list
+        && data.excludedDates.size() <= 30
+        && (data.excludedDates.size() == 0 || (data.excludedDates[0] is string && data.excludedDates[0].size() == 10))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDailyTodo(data, familyId) {
+      return data.keys().hasAll([
+          'familyId', 'date', 'title', 'status', 'color', 'sticker',
+          'startedAt', 'startDate', 'startMinutes', 'endedAt', 'endMinutes',
+          'crossesMidnight', 'adjustedToTenMin', 'linkedBlockId',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'familyId', 'date', 'title', 'status', 'color', 'sticker',
+          'startedAt', 'startDate', 'startMinutes', 'endedAt', 'endMinutes',
+          'crossesMidnight', 'adjustedToTenMin', 'linkedBlockId',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidFamilyId(data.familyId)
+        && data.familyId == familyId
+        && isValidDateKey(data.date)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 60
+        && isValidTodoStatus(data.status)
+        && isValidColor(data.color)
+        && isValidSticker(data.sticker)
+        && data.startedAt is string && data.startedAt.size() <= 40
+        && isValidOptionalDateKey(data.startDate)
+        && data.startMinutes is int && data.startMinutes >= -1 && data.startMinutes <= 1439
+        && data.endedAt is string && data.endedAt.size() <= 40
+        && data.endMinutes is int && data.endMinutes >= -1 && data.endMinutes <= 1440
+        && data.crossesMidnight is bool
+        && data.adjustedToTenMin is bool
+        && data.linkedBlockId is string && data.linkedBlockId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCompletion(data, familyId) {
+      return data.keys().hasAll([
+          'familyId', 'blockId', 'originDate', 'completedAt',
+          'sticker', 'title', 'color', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'familyId', 'blockId', 'originDate', 'completedAt',
+          'sticker', 'title', 'color', 'createdAt'
+        ])
+        && isValidFamilyId(data.familyId)
+        && data.familyId == familyId
+        && isValidId(data.blockId)
+        && isValidDateKey(data.originDate)
+        && data.completedAt is string && data.completedAt.size() >= 1 && data.completedAt.size() <= 40
+        && isValidSticker(data.sticker)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 60
+        && isValidColor(data.color)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPraiseNote(data, familyId) {
+      return data.keys().hasAll([
+          'familyId', 'targetDate', 'author', 'message',
+          'bonusStickers', 'childThanked', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'familyId', 'targetDate', 'author', 'message',
+          'bonusStickers', 'childThanked', 'createdAt', 'updatedAt'
+        ])
+        && isValidFamilyId(data.familyId)
+        && data.familyId == familyId
+        && isValidDateKey(data.targetDate)
+        && data.author is string && data.author.size() >= 1 && data.author.size() <= 20
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 300
+        && data.bonusStickers is int && data.bonusStickers >= 0 && data.bonusStickers <= 3
+        && data.childThanked is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRewardCoupon(data, familyId) {
+      return data.keys().hasAll([
+          'familyId', 'title', 'description', 'requiredStickers',
+          'used', 'usedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'familyId', 'title', 'description', 'requiredStickers',
+          'used', 'usedAt', 'createdAt', 'updatedAt'
+        ])
+        && isValidFamilyId(data.familyId)
+        && data.familyId == familyId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 60
+        && data.description is string && data.description.size() <= 120
+        && data.requiredStickers is int && data.requiredStickers >= 1 && data.requiredStickers <= 1000
+        && data.used is bool
+        && data.usedAt is string && data.usedAt.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+    match /families/{familyId} {
+      // Allow direct lookup by knowing the private family code; block listing all families
+      allow get: if isSignedIn() && isValidFamilyId(familyId);
+      allow list: if false;
+
+      allow create: if isSignedIn()
+        && isValidFamilyId(familyId)
+        && isValidFamilyProfile(incoming(), familyId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidFamilyId(familyId)
+        && isValidFamilyProfile(incoming(), familyId)
+        && incoming().familyId == existing().familyId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['childName', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['stickersPerLevel', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['parentPin', 'updatedAt'])
+          || (
+            incoming().diff(existing()).affectedKeys().hasOnly(['todoVoiceCount', 'updatedAt'])
+            && incoming().todoVoiceCount == existing().todoVoiceCount + 1
+          )
+          || incoming().diff(existing()).affectedKeys().hasOnly(['alarmEnabled', 'melodyEnabled', 'voiceEnabled', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['alarmEnabled', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['melodyEnabled', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['voiceEnabled', 'updatedAt'])
+        );
+
+      allow delete: if false;
+
+      // Subcollection: 24-hour Schedule Blocks
+      match /blocks/{blockId} {
+        allow get: if isSignedIn()
+          && isValidFamilyId(familyId)
+          && isValidId(blockId)
+          && existing().familyId == familyId;
+
+        allow list: if isSignedIn()
+          && isValidFamilyId(familyId)
+          && existing().familyId == familyId;
+
+        allow create: if isSignedIn()
+          && isValidFamilyId(familyId)
+          && isValidId(blockId)
+          && isValidScheduleBlock(incoming(), familyId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasParentFamily(familyId);
+
+        allow update: if isSignedIn()
+          && isValidFamilyId(familyId)
+          && isValidId(blockId)
+          && isValidScheduleBlock(incoming(), familyId)
+          && incoming().familyId == existing().familyId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'startMinutes', 'endMinutes', 'crossesMidnight',
+              'color', 'sticker', 'repeat', 'date', 'memo', 'alarmEnabled',
+              'excludedDates', 'updatedAt'
+            ])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['alarmEnabled', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['excludedDates', 'updatedAt'])
+          )
+          && hasParentFamily(familyId);
+
+        allow delete: if isSignedIn()
+          && isValidFamilyId(familyId)
+          && isValidId(blockId)
+          && existing().familyId == familyId
+          && hasParentFamily(familyId);
+      }
+
+      // Subcollection: Today's To-Do Items (with Terminal State Locking)
+      match /dailyTodos/{todoId} {
+        allow get: if isSignedIn()
+          && isValidFamilyId(familyId)
+          && isValidId(todoId)
+          && existing().familyId == familyId;
+
+        allow list: if isSignedIn()
+          && isValidFamilyId(familyId)
+          && existing().familyId == familyId;
+
+        allow create: if isSignedIn()
+          && isValidFamilyId(familyId)
+          && isValidId(todoId)
+          && isValidDailyTodo(incoming(), familyId)
+          && incoming().status == 'pending'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasParentFamily(familyId);
+
+        allow update: if isSignedIn()
+          && isValidFamilyId(familyId)
+          && isValidId(todoId)
+          && isValidDailyTodo(incoming(), familyId)
+          && incoming().familyId == existing().familyId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && existing().status != 'completed'
+          && (
+            (
+              existing().status == 'pending'
+              && incoming().status == 'running'
+              && incoming().startedAt.size() >= 1
+              && isValidDateKey(incoming().startDate)
+              && incoming().startMinutes >= 0
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'startedAt', 'startDate', 'startMinutes', 'updatedAt'
+              ])
+            )
+            || (
+              existing().status == 'running'
+              && incoming().status == 'completed'
+              && incoming().endedAt.size() >= 1
+              && incoming().endMinutes >= 0
+              && incoming().linkedBlockId.size() >= 1
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'endedAt', 'endMinutes', 'crossesMidnight',
+                'adjustedToTenMin', 'linkedBlockId', 'updatedAt'
+              ])
+            )
+          )
+          && hasParentFamily(familyId);
+
+        allow delete: if isSignedIn()
+          && isValidFamilyId(familyId)
+          && isValidId(todoId)
+          && existing().familyId == familyId
+          && hasParentFamily(familyId);
+      }
+
+      // Subcollection: Completions (Stickers)
+      match /completions/{completionId} {
+        allow get: if isSignedIn()
+          && isValidFamilyId(familyId)
+          && isValidId(completionId)
+          && existing().familyId == familyId;
+
+        allow list: if isSignedIn()
+          && isValidFamilyId(familyId)
+          && existing().familyId == familyId;
+
+        allow create: if isSignedIn()
+          && isValidFamilyId(familyId)
+          && isValidId(completionId)
+          && isValidCompletion(incoming(), familyId)
+          && incoming().createdAt == request.time
+          && hasParentFamily(familyId);
+
+        allow update: if false;
+
+        allow delete: if isSignedIn()
+          && isValidFamilyId(familyId)
+          && isValidId(completionId)
+          && existing().familyId == familyId
+          && hasParentFamily(familyId);
+      }
+
+      // Subcollection: Parent Praise Notes
+      match /praiseNotes/{noteId} {
+        allow get: if isSignedIn()
+          && isValidFamilyId(familyId)
+          && isValidId(noteId)
+          && existing().familyId == familyId;
+
+        allow list: if isSignedIn()
+          && isValidFamilyId(familyId)
+          && existing().familyId == familyId;
+
+        allow create: if isSignedIn()
+          && isValidFamilyId(familyId)
+          && isValidId(noteId)
+          && isValidPraiseNote(incoming(), familyId)
+          && incoming().childThanked == false
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasParentFamily(familyId);
+
+        allow update: if isSignedIn()
+          && isValidFamilyId(familyId)
+          && isValidId(noteId)
+          && isValidPraiseNote(incoming(), familyId)
+          && incoming().familyId == existing().familyId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().childThanked == true
+          && incoming().diff(existing()).affectedKeys().hasOnly(['childThanked', 'updatedAt'])
+          && hasParentFamily(familyId);
+
+        allow delete: if isSignedIn()
+          && isValidFamilyId(familyId)
+          && isValidId(noteId)
+          && existing().familyId == familyId
+          && hasParentFamily(familyId);
+      }
+
+      // Subcollection: Reward Coupons
+      match /coupons/{couponId} {
+        allow get: if isSignedIn()
+          && isValidFamilyId(familyId)
+          && isValidId(couponId)
+          && existing().familyId == familyId;
+
+        allow list: if isSignedIn()
+          && isValidFamilyId(familyId)
+          && existing().familyId == familyId;
+
+        allow create: if isSignedIn()
+          && isValidFamilyId(familyId)
+          && isValidId(couponId)
+          && isValidRewardCoupon(incoming(), familyId)
+          && incoming().used == false
+          && incoming().usedAt == ''
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasParentFamily(familyId);
+
+        allow update: if isSignedIn()
+          && isValidFamilyId(familyId)
+          && isValidId(couponId)
+          && isValidRewardCoupon(incoming(), familyId)
+          && incoming().familyId == existing().familyId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['used', 'usedAt', 'updatedAt'])
+          && hasParentFamily(familyId);
+
+        allow delete: if isSignedIn()
+          && isValidFamilyId(familyId)
+          && isValidId(couponId)
+          && existing().familyId == familyId
+          && hasParentFamily(familyId);
+      }
+    }
+  }
+}

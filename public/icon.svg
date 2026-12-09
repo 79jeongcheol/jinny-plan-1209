@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <rect width="128" height="128" rx="28" fill="#FAF9F6" />
+  <g transform="translate(64 68)">
+    <!-- 4 Crayon Clock Quadrants -->
+    <path d="M 0 0 L -42 0 A 42 42 0 0 1 0 -42 Z" fill="#E85D4A" />
+    <path d="M 0 0 L 0 -42 A 42 42 0 0 1 42 0 Z" fill="#F59E0B" />
+    <path d="M 0 0 L 42 0 A 42 42 0 0 1 0 42 Z" fill="#38BDF8" />
+    <path d="M 0 0 L 0 42 A 42 42 0 0 1 -42 0 Z" fill="#34D399" />
+    <!-- Clock Hands -->
+    <line x1="0" y1="0" x2="-16" y2="-11" stroke="#FDE68A" stroke-width="8" stroke-linecap="round" />
+    <line x1="0" y1="0" x2="20" y2="-18" stroke="#60A5FA" stroke-width="8" stroke-linecap="round" />
+    <circle cx="0" cy="0" r="5" fill="#38BDF8" />
+  </g>
+  <!-- Cute Peeking Rabbit Ear Silhouette -->
+  <g transform="translate(88 30) rotate(20)">
+    <ellipse cx="-6" cy="-12" rx="4.5" ry="11" fill="#FFFFFF" stroke="#E85D4A" stroke-width="2.5" />
+    <ellipse cx="6" cy="-11" rx="4.5" ry="10.5" fill="#FFFFFF" stroke="#E85D4A" stroke-width="2.5" />
+    <circle cx="0" cy="4" r="11" fill="#FFFFFF" stroke="#E85D4A" stroke-width="2.5" />
+    <circle cx="-3.5" cy="2" r="1.5" fill="#E85D4A" />
+    <circle cx="3.5" cy="2" r="1.5" fill="#E85D4A" />
+    <path d="M -3 6 Q 0 9 3 6" fill="none" stroke="#E85D4A" stroke-width="2" stroke-linecap="round" />
+  </g>
+</svg>

@@ -1,0 +1,6 @@
+{
+  "name": "동글동글 시간표",
+  "description": "초등학교 2학년 아이가 24시간 원형 시계에 직접 선을 그려 하루를 계획하고, 스티커 보상·캐릭터 진화·부모님 칭찬 쪽지로 생활습관을 기르는 자기주도 계획표 앱입니다.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
