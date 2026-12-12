@@ -71,7 +71,7 @@
         },
         "repeat": {
           "type": "string",
-          "enum": ["once", "daily", "weekday", "weekend"]
+          "enum": ["once", "daily", "weekday", "weekend", "saturday", "sunday"]
         },
         "date": { "type": "string", "pattern": "^(|[0-9]{4}-[0-9]{2}-[0-9]{2})$", "maxLength": 10 },
         "memo": { "type": "string", "maxLength": 120 },

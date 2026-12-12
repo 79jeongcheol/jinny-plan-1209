@@ -104,7 +104,14 @@ export function TemplatesView({
 
   const filteredBlocks = useMemo(() => {
     return blocks
-      .filter((b) => b.repeat === 'daily' || b.repeat === routineTab)
+      .filter((b) =>
+        routineTab === 'weekend'
+          ? b.repeat === 'daily' ||
+            b.repeat === 'weekend' ||
+            b.repeat === 'saturday' ||
+            b.repeat === 'sunday'
+          : b.repeat === 'daily' || b.repeat === 'weekday'
+      )
       .sort((a, b) => a.startMinutes - b.startMinutes);
   }, [blocks, routineTab]);
 

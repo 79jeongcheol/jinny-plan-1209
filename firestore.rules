@@ -45,7 +45,7 @@ service cloud.firestore {
     }
 
     function isValidRepeat(val) {
-      return val is string && val.size() <= 16 && val in ['once', 'daily', 'weekday', 'weekend'];
+      return val is string && val.size() <= 16 && val in ['once', 'daily', 'weekday', 'weekend', 'saturday', 'sunday'];
     }
 
     function isValidTodoStatus(val) {

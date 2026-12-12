@@ -1,4 +1,4 @@
-import { ProjectedBlock, ScheduleBlock } from '../types';
+import { ProjectedBlock, RepeatRule, ScheduleBlock } from '../types';
 
 const KOREAN_DAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
@@ -104,6 +104,22 @@ export function formatKorean12HourParts(minutes: number): {
   };
 }
 
+export function formatKorean12HourTime(minutes: number): string {
+  const clamped = ((minutes % 1440) + 1440) % 1440;
+  const h24 = Math.floor(clamped / 60);
+  const m = clamped % 60;
+  const period = h24 < 12 ? '오전' : '오후';
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return m === 0 ? `${period} ${h12}시` : `${period} ${h12}시 ${m}분`;
+}
+
+export function getDefaultRepeatForDate(dateKey: string): RepeatRule {
+  const dow = getDayOfWeek(dateKey);
+  if (dow === 6) return 'saturday';
+  if (dow === 0) return 'sunday';
+  return 'weekday';
+}
+
 export function formatDuration(startMinutes: number, endMinutes: number, crossesMidnight: boolean): string {
   const total = crossesMidnight
     ? 1440 - startMinutes + endMinutes
@@ -132,7 +148,10 @@ export function blockAppliesOnDate(block: ScheduleBlock, dateKey: string): boole
   if (block.repeat === 'daily') {
     return true;
   }
-  const weekend = isWeekendDate(dateKey);
+  const dow = getDayOfWeek(dateKey);
+  if (block.repeat === 'saturday') return dow === 6;
+  if (block.repeat === 'sunday') return dow === 0;
+  const weekend = dow === 0 || dow === 6;
   if (block.repeat === 'weekend') return weekend;
   if (block.repeat === 'weekday') return !weekend;
   return false;
@@ -256,3 +275,65 @@ export function describeDonutWedgePath(
     'Z',
   ].join(' ');
 }
+
+// --- 12-Hour (AM/PM) SVG Clock Geometry Helpers ---
+// localMinutes is 0..720 within the chosen period ('am' = 0..720, 'pm' = 720..1440)
+// 0 localMinutes (12 o'clock) -> -90 deg
+// 180 localMinutes (3 o'clock) -> 0 deg
+// 360 localMinutes (6 o'clock) -> 90 deg
+// 540 localMinutes (9 o'clock) -> 180 deg
+
+export type ClockPeriod = 'am' | 'pm';
+
+export function minutesTo12HourAngleDeg(localMinutes: number): number {
+  return (localMinutes / 720) * 360 - 90;
+}
+
+export function pointTo12HourLocalMinutes(
+  cx: number,
+  cy: number,
+  x: number,
+  y: number,
+  snapMinutes = 15
+): number {
+  const dx = x - cx;
+  const dy = y - cy;
+  let deg = (Math.atan2(dy, dx) * 180) / Math.PI + 90;
+  if (deg < 0) deg += 360;
+  const rawMinutes = (deg / 360) * 720;
+  const snapped = Math.round(rawMinutes / snapMinutes) * snapMinutes;
+  return snapped % 720;
+}
+
+export function describe12HourDonutWedgePath(
+  cx: number,
+  cy: number,
+  innerR: number,
+  outerR: number,
+  localStart: number,
+  localEnd: number
+): string {
+  const clampedStart = Math.max(0, Math.min(720, localStart));
+  const clampedEnd = Math.max(0, Math.min(720, localEnd));
+  const span = clampedEnd - clampedStart;
+  if (span <= 0) return '';
+  // Guard against exact 360-degree full circle degenerate arc
+  const safeEnd = span >= 720 ? clampedStart + 719.5 : clampedEnd;
+  const startAngle = minutesTo12HourAngleDeg(clampedStart);
+  const endAngle = minutesTo12HourAngleDeg(safeEnd);
+  const largeArc = safeEnd - clampedStart > 360 ? 1 : 0;
+
+  const outerStart = polarToCartesian(cx, cy, outerR, startAngle);
+  const outerEnd = polarToCartesian(cx, cy, outerR, endAngle);
+  const innerEnd = polarToCartesian(cx, cy, innerR, endAngle);
+  const innerStart = polarToCartesian(cx, cy, innerR, startAngle);
+
+  return [
+    `M ${outerStart.x.toFixed(2)} ${outerStart.y.toFixed(2)}`,
+    `A ${outerR} ${outerR} 0 ${largeArc} 1 ${outerEnd.x.toFixed(2)} ${outerEnd.y.toFixed(2)}`,
+    `L ${innerEnd.x.toFixed(2)} ${innerEnd.y.toFixed(2)}`,
+    `A ${innerR} ${innerR} 0 ${largeArc} 0 ${innerStart.x.toFixed(2)} ${innerStart.y.toFixed(2)}`,
+    'Z',
+  ].join(' ');
+}
+

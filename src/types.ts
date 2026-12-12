@@ -1,4 +1,4 @@
-export type RepeatRule = 'once' | 'daily' | 'weekday' | 'weekend';
+export type RepeatRule = 'once' | 'daily' | 'weekday' | 'weekend' | 'saturday' | 'sunday';
 
 export type ColorKey =
   | 'coral'

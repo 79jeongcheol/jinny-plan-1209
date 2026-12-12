@@ -112,7 +112,7 @@ export function TodayTodosView({
         <div>
           <h1 className="font-display text-3xl text-[#1C1917]">오늘 해야할 일</h1>
           <p className="text-sm text-[#57534E] mt-1">
-            {formatKoreanFullDate(todayKey)} · 할 일을 적고 [시작]과 [종료]를 누르면 왼쪽 24시간 시계와 스티커에 자동 반영돼요
+            {formatKoreanFullDate(todayKey)} · 할 일을 적고 [시작]과 [종료]를 누르면 왼쪽 오전·오후 시계와 스티커에 자동 반영돼요
           </p>
         </div>
         <div className="text-sm text-[#57534E] font-num">
@@ -122,33 +122,8 @@ export function TodayTodosView({
 
       {/* Main 2-Column Layout: Left = 24h Clock, Right = Todo Input & Start/End List */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left 7 Columns: Live 24-Hour Clock View */}
-        <section className="lg:col-span-7 bg-white rounded-3xl border border-[#E7E5E4] p-5 sm:p-7 space-y-4">
-          {runningTodo ? (
-            <div className="rounded-2xl bg-[#FFF7ED] border border-[#FDBA74] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-xl bg-[#EA580C] text-white flex items-center justify-center shrink-0">
-                  <Timer className="w-5 h-5" />
-                </div>
-                <div className="min-w-0">
-                  <div className="text-xs font-bold text-[#C2410C]">
-                    지금 진행 중 · {formatMinutes(runningTodo.startMinutes ?? currentMinutes)} 시작
-                  </div>
-                  <div className="text-base font-bold text-[#1C1917] truncate">
-                    {runningTodo.title}
-                  </div>
-                </div>
-              </div>
-              <div className="font-num text-xl font-bold text-[#EA580C] shrink-0">
-                {formatElapsedMMSS(runningTodo.startedAt, now.getTime())}
-              </div>
-            </div>
-          ) : (
-            <div className="flex items-center justify-between gap-2 text-xs text-[#57534E]">
-              <span>오른쪽에서 [시작]을 누르면 진행 중인 경과 시간이 시계에 주황색으로 표시돼요.</span>
-            </div>
-          )}
-
+        {/* Left 7 Columns: Live 12-Hour AM/PM Themed Clock View */}
+        <div className="lg:col-span-7">
           <Clock24Canvas
             projectedBlocks={projectedTodayBlocks}
             completions={completions}
@@ -157,11 +132,37 @@ export function TodayTodosView({
             currentMinutes={currentMinutes}
             drawMode={drawMode}
             activeTracking={activeTracking}
+            topSlot={
+              runningTodo ? (
+                <div className="rounded-2xl bg-white/90 border border-[#FDBA74] px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-[#EA580C] text-white flex items-center justify-center shrink-0">
+                      <Timer className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-[#C2410C]">
+                        지금 진행 중 · {formatMinutes(runningTodo.startMinutes ?? currentMinutes)} 시작
+                      </div>
+                      <div className="text-base font-bold text-[#1C1917] truncate">
+                        {runningTodo.title}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="font-num text-xl font-bold text-[#EA580C] shrink-0">
+                    {formatElapsedMMSS(runningTodo.startedAt, now.getTime())}
+                  </div>
+                </div>
+              ) : (
+                <div className="rounded-xl bg-white/70 px-3.5 py-2 text-xs font-medium text-[#44403C]">
+                  오른쪽에서 [시작]을 누르면 진행 중인 경과 시간이 시계에 주황색으로 표시돼요.
+                </div>
+              )
+            }
             onToggleDrawMode={() => setDrawMode((prev) => !prev)}
             onSelectBlock={onSelectClockBlock}
             onDrawComplete={onDrawClockComplete}
           />
-        </section>
+        </div>
 
         {/* Right 5 Columns: Input + [추가] + Start/End Interactive List */}
         <section className="lg:col-span-5 bg-white rounded-3xl border border-[#E7E5E4] p-5 sm:p-6 space-y-5">

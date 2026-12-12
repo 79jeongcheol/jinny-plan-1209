@@ -130,7 +130,16 @@ export const REPEAT_LABELS: Record<RepeatRule, string> = {
   daily: '매일',
   weekday: '평일 (월~금)',
   weekend: '주말 (토~일)',
+  saturday: '토요일만',
+  sunday: '일요일만',
 };
+
+export const EDITOR_REPEAT_OPTIONS: RepeatRule[] = [
+  'once',
+  'weekday',
+  'saturday',
+  'sunday',
+];
 
 export const QUICK_TASK_PRESETS: Array<{
   title: string;

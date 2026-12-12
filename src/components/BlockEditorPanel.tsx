@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   COLOR_ORDER,
   CRAYON_COLORS,
+  EDITOR_REPEAT_OPTIONS,
   QUICK_TASK_PRESETS,
   REPEAT_LABELS,
   STICKER_ORDER,
@@ -17,8 +18,8 @@ import {
 import {
   addDays,
   formatDuration,
+  formatKorean12HourTime,
   formatKoreanDate,
-  formatMinutes,
   isWeekendDate,
 } from '../utils/timeUtils';
 import { StickerIcon } from './StickerIcon';
@@ -47,10 +48,39 @@ interface BlockEditorPanelProps {
   onClose: () => void;
 }
 
-function splitTime(totalMinutes: number): { hour: number; minute: number } {
-  if (totalMinutes === 1440) return { hour: 24, minute: 0 };
-  const safe = ((totalMinutes % 1440) + 1440) % 1440;
-  return { hour: Math.floor(safe / 60), minute: safe % 60 };
+type TimePeriod = 'am' | 'pm';
+
+interface Time12Parts {
+  period: TimePeriod;
+  hour12: number;
+  minute: number;
+}
+
+const HOUR_12_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+const BASE_MINUTE_OPTIONS = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55];
+
+function toTime12Parts(totalMinutes: number): Time12Parts {
+  const safe = totalMinutes === 1440 ? 0 : ((totalMinutes % 1440) + 1440) % 1440;
+  const h24 = Math.floor(safe / 60);
+  const minute = safe % 60;
+  const period: TimePeriod = h24 < 12 ? 'am' : 'pm';
+  const hour12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return { period, hour12, minute };
+}
+
+function fromTime12Parts(period: TimePeriod, hour12: number, minute: number): number {
+  const clampedHour = Math.max(1, Math.min(12, isNaN(hour12) ? 12 : hour12));
+  const clampedMinute = Math.max(0, Math.min(59, isNaN(minute) ? 0 : minute));
+  const baseHour = clampedHour === 12 ? 0 : clampedHour;
+  const h24 = period === 'pm' ? baseHour + 12 : baseHour;
+  return h24 * 60 + clampedMinute;
+}
+
+function getMinuteOptions(currentMinute: number): number[] {
+  if (BASE_MINUTE_OPTIONS.includes(currentMinute)) {
+    return BASE_MINUTE_OPTIONS;
+  }
+  return [...BASE_MINUTE_OPTIONS, currentMinute].sort((a, b) => a - b);
 }
 
 export function BlockEditorPanel({
@@ -84,22 +114,28 @@ export function BlockEditorPanel({
     setErrorMsg(null);
   }, [draft]);
 
-  const startParts = splitTime(startMin);
-  const endParts = splitTime(endMin);
+  const startParts = toTime12Parts(startMin);
+  const endParts = toTime12Parts(endMin);
+  const startMinuteOptions = getMinuteOptions(startParts.minute);
+  const endMinuteOptions = getMinuteOptions(endParts.minute);
   const crossesMidnight = endMin < startMin && endMin !== 1440;
   const nextDateLabel = formatKoreanDate(addDays(selectedDate, 1));
+  const startLabel12 = formatKorean12HourTime(startMin);
+  const endLabel12 =
+    endMin === 1440
+      ? `다음날 ${formatKorean12HourTime(0)}`
+      : crossesMidnight
+        ? `다음날 ${formatKorean12HourTime(endMin)}`
+        : formatKorean12HourTime(endMin);
 
-  const updateStart = (hour: number, minute: number) => {
-    const h = Math.max(0, Math.min(23, isNaN(hour) ? 0 : hour));
-    const m = Math.max(0, Math.min(59, isNaN(minute) ? 0 : minute));
-    setStartMin(h * 60 + m);
+  const updateStart12 = (period: TimePeriod, hour12: number, minute: number) => {
+    setStartMin(fromTime12Parts(period, hour12, minute));
     setErrorMsg(null);
   };
 
-  const updateEnd = (hour: number, minute: number) => {
-    const h = Math.max(0, Math.min(24, isNaN(hour) ? 0 : hour));
-    const m = h === 24 ? 0 : Math.max(0, Math.min(59, isNaN(minute) ? 0 : minute));
-    setEndMin(h === 24 ? 1440 : h * 60 + m);
+  const updateEnd12 = (period: TimePeriod, hour12: number, minute: number) => {
+    const raw = fromTime12Parts(period, hour12, minute);
+    setEndMin(raw === 0 && startMin > 0 ? 1440 : raw);
     setErrorMsg(null);
   };
 
@@ -112,7 +148,7 @@ export function BlockEditorPanel({
     setEndMin((prev) => {
       const base = prev === 1440 ? 0 : prev;
       const next = (((base + delta) % 1440) + 1440) % 1440;
-      return next === 0 && !crossesMidnight ? 1440 : next;
+      return next === 0 && startMin > 0 ? 1440 : next;
     });
     setErrorMsg(null);
   };
@@ -201,23 +237,28 @@ export function BlockEditorPanel({
         </button>
       )}
 
-      {/* Numeric Start & End Time Check / Edit */}
+      {/* 12-Hour AM/PM Start & End Time Check / Edit */}
       <div className="space-y-3 pt-1">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <label className="text-sm font-semibold text-[#1C1917]">
-            시작 · 끝 시간 숫자로 확인/수정
+            시작 · 끝 시간 확인/수정
           </label>
-          <span className="font-num text-xs font-semibold text-[#57534E]">
-            {formatMinutes(startMin)} ~ {crossesMidnight ? `다음날 ${formatMinutes(endMin)}` : formatMinutes(endMin)}
+          <span className="font-num text-xs font-semibold text-[#1C1917] bg-[#F5F5F4] px-2.5 py-1 rounded-lg">
+            {startLabel12} ~ {endLabel12}
           </span>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {/* Start time box */}
-          <div className="rounded-2xl bg-[#FAF9F6] border border-[#E7E5E4] p-3">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-medium text-[#57534E]">시작 시간</span>
-              <div className="flex items-center gap-1">
+          {/* Start time box (12-hour AM/PM) */}
+          <div className="rounded-2xl bg-[#FAF9F6] border border-[#E7E5E4] p-3 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="text-xs font-medium text-[#57534E]">시작 시간</span>
+                <span className="text-xs font-bold text-[#1C1917] truncate">
+                  {startLabel12}
+                </span>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
                 <button
                   type="button"
                   onClick={() => stepStart(-15)}
@@ -236,35 +277,78 @@ export function BlockEditorPanel({
                 </button>
               </div>
             </div>
-            <div className="flex items-center gap-1.5 font-num">
-              <input
-                type="number"
-                min={0}
-                max={23}
-                value={startParts.hour}
-                onChange={(e) => updateStart(parseInt(e.target.value, 10), startParts.minute)}
+
+            {/* AM / PM toggle */}
+            <div className="grid grid-cols-2 gap-1 p-0.5 rounded-xl bg-white border border-[#E7E5E4]">
+              <button
+                type="button"
+                onClick={() => updateStart12('am', startParts.hour12, startParts.minute)}
+                aria-pressed={startParts.period === 'am'}
+                className={`h-8 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                  startParts.period === 'am'
+                    ? 'bg-[#0EA5E9] text-white shadow-xs'
+                    : 'text-[#57534E] hover:bg-[#F0F9FF]'
+                }`}
+              >
+                ☀️ 오전
+              </button>
+              <button
+                type="button"
+                onClick={() => updateStart12('pm', startParts.hour12, startParts.minute)}
+                aria-pressed={startParts.period === 'pm'}
+                className={`h-8 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                  startParts.period === 'pm'
+                    ? 'bg-[#FB923C] text-white shadow-xs'
+                    : 'text-[#57534E] hover:bg-[#FFF7ED]'
+                }`}
+              >
+                🌙 오후
+              </button>
+            </div>
+
+            {/* 12-hour & minute selects */}
+            <div className="grid grid-cols-2 gap-1.5 font-num">
+              <select
+                value={startParts.hour12}
+                onChange={(e) =>
+                  updateStart12(startParts.period, parseInt(e.target.value, 10), startParts.minute)
+                }
                 aria-label="시작 시"
-                className="w-full h-11 rounded-xl bg-white border border-[#D6D3D1] text-center text-lg font-bold text-[#1C1917] focus:outline-none focus:ring-2 focus:ring-[#E85D4A]"
-              />
-              <span className="text-base font-bold text-[#78716C]">:</span>
-              <input
-                type="number"
-                min={0}
-                max={59}
-                step={5}
+                className="w-full h-11 rounded-xl bg-white border border-[#D6D3D1] px-2 text-center text-base font-bold text-[#1C1917] focus:outline-none focus:ring-2 focus:ring-[#E85D4A] cursor-pointer"
+              >
+                {HOUR_12_OPTIONS.map((h) => (
+                  <option key={h} value={h}>
+                    {h}시
+                  </option>
+                ))}
+              </select>
+              <select
                 value={startParts.minute}
-                onChange={(e) => updateStart(startParts.hour, parseInt(e.target.value, 10))}
+                onChange={(e) =>
+                  updateStart12(startParts.period, startParts.hour12, parseInt(e.target.value, 10))
+                }
                 aria-label="시작 분"
-                className="w-full h-11 rounded-xl bg-white border border-[#D6D3D1] text-center text-lg font-bold text-[#1C1917] focus:outline-none focus:ring-2 focus:ring-[#E85D4A]"
-              />
+                className="w-full h-11 rounded-xl bg-white border border-[#D6D3D1] px-2 text-center text-base font-bold text-[#1C1917] focus:outline-none focus:ring-2 focus:ring-[#E85D4A] cursor-pointer"
+              >
+                {startMinuteOptions.map((m) => (
+                  <option key={m} value={m}>
+                    {String(m).padStart(2, '0')}분
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
 
-          {/* End time box */}
-          <div className="rounded-2xl bg-[#FAF9F6] border border-[#E7E5E4] p-3">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-medium text-[#57534E]">끝나는 시간</span>
-              <div className="flex items-center gap-1">
+          {/* End time box (12-hour AM/PM) */}
+          <div className="rounded-2xl bg-[#FAF9F6] border border-[#E7E5E4] p-3 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="text-xs font-medium text-[#57534E]">끝나는 시간</span>
+                <span className="text-xs font-bold text-[#1C1917] truncate">
+                  {formatKorean12HourTime(endMin)}
+                </span>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
                 <button
                   type="button"
                   onClick={() => stepEnd(-15)}
@@ -283,28 +367,65 @@ export function BlockEditorPanel({
                 </button>
               </div>
             </div>
-            <div className="flex items-center gap-1.5 font-num">
-              <input
-                type="number"
-                min={0}
-                max={24}
-                value={endParts.hour}
-                onChange={(e) => updateEnd(parseInt(e.target.value, 10), endParts.minute)}
+
+            {/* AM / PM toggle */}
+            <div className="grid grid-cols-2 gap-1 p-0.5 rounded-xl bg-white border border-[#E7E5E4]">
+              <button
+                type="button"
+                onClick={() => updateEnd12('am', endParts.hour12, endParts.minute)}
+                aria-pressed={endParts.period === 'am'}
+                className={`h-8 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                  endParts.period === 'am'
+                    ? 'bg-[#0EA5E9] text-white shadow-xs'
+                    : 'text-[#57534E] hover:bg-[#F0F9FF]'
+                }`}
+              >
+                ☀️ 오전
+              </button>
+              <button
+                type="button"
+                onClick={() => updateEnd12('pm', endParts.hour12, endParts.minute)}
+                aria-pressed={endParts.period === 'pm'}
+                className={`h-8 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                  endParts.period === 'pm'
+                    ? 'bg-[#FB923C] text-white shadow-xs'
+                    : 'text-[#57534E] hover:bg-[#FFF7ED]'
+                }`}
+              >
+                🌙 오후
+              </button>
+            </div>
+
+            {/* 12-hour & minute selects */}
+            <div className="grid grid-cols-2 gap-1.5 font-num">
+              <select
+                value={endParts.hour12}
+                onChange={(e) =>
+                  updateEnd12(endParts.period, parseInt(e.target.value, 10), endParts.minute)
+                }
                 aria-label="종료 시"
-                className="w-full h-11 rounded-xl bg-white border border-[#D6D3D1] text-center text-lg font-bold text-[#1C1917] focus:outline-none focus:ring-2 focus:ring-[#E85D4A]"
-              />
-              <span className="text-base font-bold text-[#78716C]">:</span>
-              <input
-                type="number"
-                min={0}
-                max={59}
-                step={5}
-                disabled={endParts.hour === 24}
+                className="w-full h-11 rounded-xl bg-white border border-[#D6D3D1] px-2 text-center text-base font-bold text-[#1C1917] focus:outline-none focus:ring-2 focus:ring-[#E85D4A] cursor-pointer"
+              >
+                {HOUR_12_OPTIONS.map((h) => (
+                  <option key={h} value={h}>
+                    {h}시
+                  </option>
+                ))}
+              </select>
+              <select
                 value={endParts.minute}
-                onChange={(e) => updateEnd(endParts.hour, parseInt(e.target.value, 10))}
+                onChange={(e) =>
+                  updateEnd12(endParts.period, endParts.hour12, parseInt(e.target.value, 10))
+                }
                 aria-label="종료 분"
-                className="w-full h-11 rounded-xl bg-white border border-[#D6D3D1] text-center text-lg font-bold text-[#1C1917] disabled:bg-[#F5F5F4] focus:outline-none focus:ring-2 focus:ring-[#E85D4A]"
-              />
+                className="w-full h-11 rounded-xl bg-white border border-[#D6D3D1] px-2 text-center text-base font-bold text-[#1C1917] focus:outline-none focus:ring-2 focus:ring-[#E85D4A] cursor-pointer"
+              >
+                {endMinuteOptions.map((m) => (
+                  <option key={m} value={m}>
+                    {String(m).padStart(2, '0')}분
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
         </div>
@@ -314,7 +435,7 @@ export function BlockEditorPanel({
           <div className="flex items-center gap-2 rounded-xl bg-[#EFF6FF] border border-[#BFDBFE] px-3.5 py-2.5 text-xs text-[#1E40AF]">
             <MoonStar className="w-4 h-4 shrink-0" />
             <span>
-              자정을 넘어 <strong className="font-semibold">{nextDateLabel} {formatMinutes(endMin)}</strong>까지 자동으로 이어집니다.
+              자정을 넘어 <strong className="font-semibold">{nextDateLabel} {formatKorean12HourTime(endMin)}</strong>까지 자동으로 이어집니다.
             </span>
           </div>
         )}
@@ -410,17 +531,18 @@ export function BlockEditorPanel({
         </div>
       </div>
 
-      {/* Repeat Rule (Weekday / Weekend / Daily / Once) */}
+      {/* Repeat Rule (Once / Weekday / Saturday only / Sunday only) */}
       <div className="space-y-2">
         <span className="block text-sm font-semibold text-[#1C1917]">반복 설정</span>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 bg-[#FAF9F6] rounded-xl border border-[#E7E5E4]">
-          {(['once', 'daily', 'weekday', 'weekend'] as RepeatRule[]).map((rule) => {
+          {EDITOR_REPEAT_OPTIONS.map((rule) => {
             const active = repeat === rule;
             return (
               <button
                 key={rule}
                 type="button"
                 onClick={() => setRepeat(rule)}
+                aria-pressed={active}
                 className={`min-h-[40px] px-2 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                   active
                     ? 'bg-white text-[#1C1917] shadow-sm border border-[#E7E5E4]'
@@ -432,6 +554,11 @@ export function BlockEditorPanel({
             );
           })}
         </div>
+        {!EDITOR_REPEAT_OPTIONS.includes(repeat) && (
+          <p className="text-[11px] text-[#78716C]">
+            현재 기존 설정({REPEAT_LABELS[repeat]})이 유지되고 있어요. 위 버튼에서 새 반복 조건을 고를 수 있어요.
+          </p>
+        )}
       </div>
 
       {/* Per-Schedule Individual Alarm Toggle */}

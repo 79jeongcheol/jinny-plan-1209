@@ -14,6 +14,7 @@ import {
   addDays,
   formatDateKey,
   formatKoreanFullDate,
+  getDefaultRepeatForDate,
   getKoreanDayChar,
   getSurroundingDates,
   isWeekendDate,
@@ -177,7 +178,7 @@ export default function App() {
   const handleDrawComplete = (startMinutes: number, endMinutes: number, crossesMidnight: boolean) => {
     const colorIdx = store.state.blocks.length % COLOR_ORDER.length;
     const stickerIdx = store.state.blocks.length % STICKER_ORDER.length;
-    const defaultRepeat: RepeatRule = isWeekendDate(selectedDate) ? 'weekend' : 'weekday';
+    const defaultRepeat: RepeatRule = getDefaultRepeatForDate(selectedDate);
 
     const draftBlock: ScheduleBlock = {
       id: `blk-${Date.now()}`,
@@ -212,7 +213,7 @@ export default function App() {
       crossesMidnight: crosses,
       color: COLOR_ORDER[colorIdx],
       sticker: STICKER_ORDER[stickerIdx],
-      repeat: presetRepeat || (isWeekendDate(selectedDate) ? 'weekend' : 'weekday'),
+      repeat: presetRepeat || getDefaultRepeatForDate(selectedDate),
       date: selectedDate,
       memo: '',
       alarmEnabled: true,
@@ -506,22 +507,20 @@ export default function App() {
 
             {/* Primary 2-Column Interactive Stage */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              {/* Left 7 Columns: Giant 24-Hour Clock + Companion Status Bar */}
+              {/* Left 7 Columns: 12-Hour AM/PM Themed Clock + Companion Status Bar */}
               <div className="lg:col-span-7 space-y-5">
-                <section className="bg-white rounded-3xl border border-[#E7E5E4] p-5 sm:p-7">
-                  <Clock24Canvas
-                    projectedBlocks={projectedForSelectedDate}
-                    completions={store.state.completions}
-                    selectedBlockId={editorDraft?.block.id || null}
-                    isToday={isViewingToday}
-                    currentMinutes={currentMinutes}
-                    drawMode={drawMode}
-                    activeTracking={isViewingToday ? activeTracking : null}
-                    onToggleDrawMode={() => setDrawMode((prev) => !prev)}
-                    onSelectBlock={handleSelectProjectedBlock}
-                    onDrawComplete={handleDrawComplete}
-                  />
-                </section>
+                <Clock24Canvas
+                  projectedBlocks={projectedForSelectedDate}
+                  completions={store.state.completions}
+                  selectedBlockId={editorDraft?.block.id || null}
+                  isToday={isViewingToday}
+                  currentMinutes={currentMinutes}
+                  drawMode={drawMode}
+                  activeTracking={isViewingToday ? activeTracking : null}
+                  onToggleDrawMode={() => setDrawMode((prev) => !prev)}
+                  onSelectBlock={handleSelectProjectedBlock}
+                  onDrawComplete={handleDrawComplete}
+                />
 
                 {/* Mascot Companion Strip */}
                 <section className="bg-white rounded-3xl border border-[#E7E5E4] p-4 sm:p-5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-4">
